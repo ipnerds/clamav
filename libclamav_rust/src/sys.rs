@@ -340,7 +340,8 @@ pub const cli_file_CL_TYPE_LNK: cli_file = 584;
 pub const cli_file_CL_TYPE_UDF: cli_file = 585;
 pub const cli_file_CL_TYPE_ALZ: cli_file = 586;
 pub const cli_file_CL_TYPE_OTHER: cli_file = 587;
-pub const cli_file_CL_TYPE_IGNORED: cli_file = 588;
+pub const cli_file_CL_TYPE_APK: cli_file = 588;
+pub const cli_file_CL_TYPE_IGNORED: cli_file = 589;
 pub type cli_file = ::std::os::raw::c_uint;
 pub use self::cli_file as cli_file_t;
 #[repr(C)]

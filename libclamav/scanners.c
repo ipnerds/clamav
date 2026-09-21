@@ -3646,6 +3646,7 @@ static cl_error_t scanraw(cli_ctx *ctx, cli_file_t type, uint8_t typercg, cli_fi
         (type != CL_TYPE_OOXML_PPT) &&
         (type != CL_TYPE_OOXML_XL) &&
         (type != CL_TYPE_OOXML_HWP) &&
+        (type != CL_TYPE_APK) &&
         // Omit OLD TAR files because it's a raw archive format that we can extract and scan manually.
         (type != CL_TYPE_OLD_TAR) &&
         // Omit POSIX TAR files because it's a raw archive format that we can extract and scan manually.
@@ -5046,6 +5047,11 @@ cl_error_t cli_magic_scan(cli_ctx *ctx, cli_file_t type)
             }
 
             /* Extract the OOXML contents */
+            if (SCAN_PARSE_ARCHIVE && (DCONF_ARCH & ARCH_CONF_ZIP))
+                ret = cli_unzip(ctx);
+            break;
+
+        case CL_TYPE_APK:
             if (SCAN_PARSE_ARCHIVE && (DCONF_ARCH & ARCH_CONF_ZIP))
                 ret = cli_unzip(ctx);
             break;

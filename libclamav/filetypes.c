@@ -48,6 +48,7 @@
 #include "entconv.h"
 #include "mpool.h"
 #define UNZIP_PRIVATE
+#include "apk.h"
 #include "unzip.h"
 #include "is_tar.h"
 
@@ -144,6 +145,7 @@ static const struct ftmap_s {
     { "CL_TYPE_LHA_LZH",            CL_TYPE_LHA_LZH         },
     { "CL_TYPE_AI_MODEL",           CL_TYPE_AI_MODEL        },
     { "CL_TYPE_ZSTD",               CL_TYPE_ZSTD            },
+    { "CL_TYPE_APK",                CL_TYPE_APK             },
     { NULL,                         CL_TYPE_IGNORED         }
 };
 // clang-format on
@@ -380,7 +382,10 @@ cli_file_t cli_determine_fmap_type(cli_ctx_t ctx_t, cli_file_t basetype)
                     return CL_TYPE_POSIX_TAR;
             }
         } else if (ret == CL_TYPE_ZIP && bread > 2 * (SIZEOF_LOCAL_HEADER + 5)) {
-            const char lhdr_magic[4]    = {0x50, 0x4b, 0x03, 0x04};
+            if (cli_apk_filetype(ctx)) {
+                cli_dbgmsg("Recognized Android APK file\n");
+                return CL_TYPE_APK;
+            }
             const unsigned char *zbuff  = buff;
             uint32_t zread              = bread;
             uint64_t zoff               = bread;
@@ -391,7 +396,7 @@ cli_file_t cli_determine_fmap_type(cli_ctx_t ctx_t, cli_file_t basetype)
             cli_file_t ret2;
 
             for (zi = 0; zi < 32; zi++) {
-                znamep = (const unsigned char *)cli_memstr((const char *)znamep, zlen, lhdr_magic, 4);
+                znamep = (const unsigned char *)cli_memstr((const char *)znamep, zlen, "PK\x03\x04", 4);
                 if (NULL != znamep) {
                     znamep += SIZEOF_LOCAL_HEADER;
                     zlen = zread - (znamep - zbuff);

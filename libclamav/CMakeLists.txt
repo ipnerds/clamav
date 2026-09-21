@@ -292,6 +292,8 @@ set(LIBCLAMAV_SOURCES
     #
     # FILE PARSERS
     #
+    # apk
+    apk.c              apk.h
     # autoit
     autoit.c            autoit.h
     # binhex

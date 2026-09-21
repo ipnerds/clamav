@@ -130,6 +130,7 @@ typedef enum cli_file {
     CL_TYPE_UDF,
     CL_TYPE_ALZ,
     CL_TYPE_OTHER,  /* on-the-fly, used for target 14 (OTHER) */
+    CL_TYPE_APK,
     CL_TYPE_IGNORED /* please don't add anything below */
 } cli_file_t;
 

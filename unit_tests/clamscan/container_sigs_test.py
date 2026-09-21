@@ -5,6 +5,7 @@ Run clamscan tests.
 """
 
 import sys
+import struct
 from zipfile import ZIP_DEFLATED, ZipFile
 
 sys.path.append('../unit_tests')
@@ -53,6 +54,98 @@ class TC(testcase.TestCase):
             'v1rusv1rus.7z.zip: 7z_zip_container_bad.UNOFFICIAL FOUND',
         ]
         self.verify_output(output.out, expected=expected_stdout, unexpected=unexpected_stdout)
+
+    def test_apk_container(self):
+        self.step_name('Test that APK container signatures do not alert on ordinary ZIP files')
+
+        marker = b'CLAMAV-APK-CONTAINER-TEST'
+        apk_file = TC.path_tmp / 'apk_container.apk'
+        zip_file = TC.path_tmp / 'apk_container.zip'
+        with ZipFile(str(apk_file), 'w', ZIP_DEFLATED) as archive:
+            archive.writestr(
+                'AndroidManifest.xml',
+                b'<?xml version="1.0" encoding="utf-8"?>'
+                b'<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
+                b'package="com.example.test" />',
+            )
+            archive.writestr('payload.bin', marker)
+        with ZipFile(str(zip_file), 'w', ZIP_DEFLATED) as archive:
+            archive.writestr('AndroidManifest.xml', b'not-valid-xml')
+            archive.writestr('payload.bin', marker)
+
+        (TC.path_tmp / 'apk_container.ldb').write_text(
+            'LDB.Clamav-Unit-Test-Signature-APK;Engine:81-255,Container:CL_TYPE_APK,Target:0;0;0:{}\n'.format(marker.hex())
+        )
+
+        command = '{valgrind} {valgrind_args} {clamscan} -d {path_db} --allmatch {apk_file} {zip_file}'.format(
+            valgrind=TC.valgrind, valgrind_args=TC.valgrind_args, clamscan=TC.clamscan,
+            path_db=TC.path_tmp / 'apk_container.ldb', apk_file=apk_file, zip_file=zip_file,
+        )
+        output = self.execute_command(command)
+
+        assert output.ec == 1  # virus found in the APK only
+
+        expected_stdout = [
+            'apk_container.apk: LDB.Clamav-Unit-Test-Signature-APK.UNOFFICIAL FOUND',
+            'apk_container.zip: OK',
+        ]
+        unexpected_stdout = [
+            'apk_container.zip: LDB.Clamav-Unit-Test-Signature-APK.UNOFFICIAL FOUND',
+        ]
+        self.verify_output(output.out, expected=expected_stdout, unexpected=unexpected_stdout)
+
+    def test_apk_binary_manifest(self):
+        self.step_name('Test that binary Android manifests identify APK containers')
+
+        strings = [
+            'android',
+            'http://schemas.android.com/apk/res/android',
+            'manifest',
+            'package',
+            'com.example.test',
+        ]
+        string_data = b''
+        string_offsets = []
+        for value in strings:
+            string_offsets.append(len(string_data))
+            encoded = value.encode('utf-8')
+            string_data += bytes((len(encoded), len(value))) + encoded + b'\0'
+        string_pool = struct.pack(
+            '<HHIIIIII', 0x0001, 28, 28 + len(strings) * 4 + len(string_data),
+            len(strings), 0, 0x00000100, 28 + len(strings) * 4, 0,
+        ) + b''.join(struct.pack('<I', offset) for offset in string_offsets) + string_data
+        namespace = struct.pack('<HHIIIII', 0x0100, 24, 24, 1, 0, 0, 1)
+        start_element = struct.pack(
+            '<HHIIIIIHHHHHH', 0x0102, 36 + 20, 56, 1, 0, 0xffffffff, 2,
+            20, 20, 1, 0, 0, 0,
+        ) + struct.pack('<IIIHBBI', 1, 3, 4, 8, 0, 3, 4)
+        end_element = struct.pack('<HHIIIII', 0x0103, 24, 24, 1, 0, 0xffffffff, 2)
+        end_namespace = struct.pack('<HHIIIII', 0x0101, 24, 24, 1, 0, 0, 1)
+        manifest = struct.pack(
+            '<HHI', 0x0003, 8,
+            8 + len(string_pool) + len(namespace) + len(start_element) + len(end_element) + len(end_namespace),
+        ) + string_pool + namespace + start_element + end_element + end_namespace
+
+        marker = b'CLAMAV-APK-BINARY-CONTAINER-TEST'
+        apk_file = TC.path_tmp / 'apk_binary_manifest.apk'
+        (TC.path_tmp / 'apk_binary_manifest.ldb').write_text(
+            'LDB.Clamav-Unit-Test-Signature-APK-Binary;Engine:81-255,Container:CL_TYPE_APK,Target:0;0;0:{}\n'.format(marker.hex())
+        )
+        with ZipFile(str(apk_file), 'w', ZIP_DEFLATED) as archive:
+            archive.writestr('AndroidManifest.xml', manifest)
+            archive.writestr('payload.bin', marker)
+
+        command = '{valgrind} {valgrind_args} {clamscan} -d {path_db} --allmatch {apk_file}'.format(
+            valgrind=TC.valgrind, valgrind_args=TC.valgrind_args, clamscan=TC.clamscan,
+            path_db=TC.path_tmp / 'apk_binary_manifest.ldb', apk_file=apk_file,
+        )
+        output = self.execute_command(command)
+
+        assert output.ec == 1
+        self.verify_output(
+            output.out,
+            expected=['apk_binary_manifest.apk: LDB.Clamav-Unit-Test-Signature-APK-Binary.UNOFFICIAL FOUND'],
+        )
 
     def test_intermediates(self):
         self.step_name('Test that clamav can successfully alert on jpeg image extracted from XLS documents')
